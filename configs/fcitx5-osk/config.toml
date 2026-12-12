@@ -1,0 +1,29 @@
+log_directives = []
+key_area_layout_folders = []
+key_set_folders = []
+theme_folders = []
+custom_action_folders = []
+landscape_width = 720.0
+portrait_width = 768.0
+holding_timeout = "500ms"
+theme = "Auto"
+placement = "Dock"
+external_font_paths = []
+indicator_width = 80.0
+indicator_display = "AlwaysOff"
+modifier_workaround_keycodes = [37, 105, 50, 62, 64, 108, 133, 134]
+hide_delay = "1s"
+enable_fcitx5_virtual_keyboard_delay = "200ms"
+manual_mode = false
+ignore_fcitx_show = false
+default_landscape_layout = ""
+default_portrait_layout = ""
+quick_action_bar_state = "Off"
+custom_actions = []
+transparent = false
+transparent_primary_alpha = 1.0
+transparent_secondary_alpha = 1.0
+
+[im_layout_mapping]
+
+[im_font_mapping]

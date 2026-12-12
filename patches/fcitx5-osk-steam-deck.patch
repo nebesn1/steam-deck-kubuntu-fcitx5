@@ -1,0 +1,994 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 39e9352..a69eb4e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3 +3 @@ cmake_minimum_required(VERSION 4.1)
+-project(Fcitx5Osk LANGUAGES C)
++project(Fcitx5Osk LANGUAGES C CXX)
+@@ -15,0 +16,15 @@ set(DBUS_CONFIG_PARENT_DIR "/etc" CACHE PATH "The parent directory of dbus confi
++# Per-user autostart entries belong in XDG_CONFIG_HOME/autostart; system
++# packages install them below share/autostart.
++set(FCITX5_OSK_AUTOSTART_DIR "" CACHE PATH "Directory for the Fcitx5 OSK tray autostart entry")
++if(NOT FCITX5_OSK_AUTOSTART_DIR)
++    if(CMAKE_INSTALL_PREFIX STREQUAL "$ENV{HOME}/.local")
++        if(DEFINED ENV{XDG_CONFIG_HOME} AND NOT "$ENV{XDG_CONFIG_HOME}" STREQUAL "")
++            set(FCITX5_OSK_AUTOSTART_DIR "$ENV{XDG_CONFIG_HOME}/autostart")
++        else()
++            set(FCITX5_OSK_AUTOSTART_DIR "$ENV{HOME}/.config/autostart")
++        endif()
++    else()
++        set(FCITX5_OSK_AUTOSTART_DIR "${CMAKE_INSTALL_DATADIR}/autostart")
++    endif()
++endif()
++
+@@ -17 +32 @@ set(DBUS_CONFIG_PARENT_DIR "/etc" CACHE PATH "The parent directory of dbus confi
+-set(CARGO_TARGET_DIR ${CMAKE_BINARY_DIR}/cargo_target)
++set(CARGO_TARGET_DIR ${CMAKE_BINARY_DIR}/cargo_target CACHE PATH "Cargo build output directory")
+@@ -19,0 +35 @@ add_subdirectory(fcitx5-osk-kwin-launcher)
++add_subdirectory(fcitx5-osk-mode-recovery)
+@@ -30,0 +47 @@ set(FCITX5_OSK_KWIN_LAUNCHER_BIN ${CARGO_TARGET_DIR}/release/fcitx5-osk-kwin-lau
++set(FCITX5_OSK_TRAY_BIN ${CARGO_TARGET_DIR}/release/fcitx5-osk-tray)
+@@ -48,0 +66,9 @@ configure_file(${CMAKE_SOURCE_DIR}/pkg/share/applications/fyi.fortime.Fcitx5Osk.
++configure_file(${CMAKE_SOURCE_DIR}/pkg/share/applications/fyi.fortime.Fcitx5Osk.Tray.desktop.in
++    ${CMAKE_BINARY_DIR}/share/applications/fyi.fortime.Fcitx5Osk.Tray.desktop
++    @ONLY
++)
++file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/share/fcitx5-osk/examples/sddm")
++configure_file(${CMAKE_SOURCE_DIR}/pkg/kubuntu/26.04/90-fcitx5-osk.conf.in
++    ${CMAKE_BINARY_DIR}/share/fcitx5-osk/examples/sddm/90-fcitx5-osk.conf
++    @ONLY
++)
+@@ -122 +148 @@ install(FILES
+-        DESTINATION /etc/xdg/fcitx5-osk/themes
++        DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/xdg/fcitx5-osk/themes
+@@ -138,0 +165,5 @@ install(FILES
++install(FILES
++        ${CMAKE_BINARY_DIR}/share/fcitx5-osk/examples/sddm/90-fcitx5-osk.conf
++    DESTINATION ${CMAKE_INSTALL_DATADIR}/fcitx5-osk/examples/sddm
++    COMPONENT Fcitx5OskKwinLauncher
++)
+@@ -148,0 +180,17 @@ install(FILES
++
++# Install the StatusNotifierItem tray launcher.
++install(PROGRAMS
++        ${FCITX5_OSK_TRAY_BIN}
++    TYPE BIN
++    COMPONENT Fcitx5OskTray
++)
++install(FILES
++        ${CMAKE_BINARY_DIR}/share/applications/fyi.fortime.Fcitx5Osk.Tray.desktop
++    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
++    COMPONENT Fcitx5OskTray
++)
++install(FILES
++        ${CMAKE_BINARY_DIR}/share/applications/fyi.fortime.Fcitx5Osk.Tray.desktop
++    DESTINATION "${FCITX5_OSK_AUTOSTART_DIR}"
++    COMPONENT Fcitx5OskTray
++)
+diff --git a/Cargo.lock b/Cargo.lock
+index 70be9d6..05ef894 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -173,0 +174,9 @@ checksum = "c3d036a3c4ab069c7b410a2ce876bd74808d2d0888a82667669f8e783a898bf1"
++[[package]]
++name = "arc-swap"
++version = "1.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
++dependencies = [
++ "rustversion",
++]
++
+@@ -386 +395 @@ dependencies = [
+- "pastey",
++ "pastey 0.1.1",
+@@ -1043,0 +1053,9 @@ dependencies = [
++[[package]]
++name = "crossbeam-queue"
++version = "0.3.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "03e8bd762f7479489c70ed6c768ddca99d7296857de437a68dcb2a94365b3fae"
++dependencies = [
++ "crossbeam-utils",
++]
++
+@@ -1448,0 +1467,9 @@ dependencies = [
++[[package]]
++name = "fcitx5-osk-tray"
++version = "0.2.1"
++dependencies = [
++ "ksni",
++ "tokio",
++ "zbus",
++]
++
+@@ -2700,0 +2728,15 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
++[[package]]
++name = "ksni"
++version = "0.3.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5a8d7f1e0780c380123b30566c46f273a42612eb54b607724ed99a6f7dedb332"
++dependencies = [
++ "arc-swap",
++ "crossbeam-queue",
++ "futures-util",
++ "pastey 0.2.3",
++ "serde",
++ "tokio",
++ "zbus",
++]
++
+@@ -3726,0 +3769,6 @@ checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
++[[package]]
++name = "pastey"
++version = "0.2.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
++
+diff --git a/Cargo.toml b/Cargo.toml
+index 11f2356..e98531f 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -7 +7,2 @@ members = [
+-    "fcitx5-osk-kwin-launcher"
++    "fcitx5-osk-kwin-launcher",
++    "fcitx5-osk-tray"
+@@ -62,0 +64 @@ uuid = { version = "1.24.0", features = ["v4"] }
++ksni = "0.3.9"
+diff --git a/README.md b/README.md
+index ba0baf1..999434b 100644
+--- a/README.md
++++ b/README.md
+@@ -93 +93 @@ cmake --install build --component Fcitx5OskKwinLauncher
+-# enable and start
++# enable and start (required for modifier keys)
+@@ -108,0 +109,6 @@ Go to **System Settings** → **Keyboard** → **Virtual Keyboard**, and select
++The launcher normally shows the keyboard when KWin is in tablet mode. On handhelds such as Steam Deck that report a touchscreen but stay outside tablet mode, add `--show-on-text-input` to the launcher's `Exec` command. This shows the keyboard when a text field becomes active.
++
++The optional Fcitx 5 OSK tray item starts with the Plasma session. For a per-user install, its autostart file goes in `~/.config/autostart`; system packages use `share/autostart`. Left-click its tray icon to show the keyboard, middle-click to hide it, or right-click for the menu. The menu can start, exit, or restart the keyboard. Exiting stops only the OSK process while keeping the KWin input-method provider and Fcitx 5 running; the tray control remains available and a new Plasma login starts enabled again. This session-only control does not change SDDM's separate keyboard setup. Set `indicator_display = "AlwaysOff"` in `~/.config/fcitx5-osk/config.toml` to hide the floating indicator window.
++
++The built-in key labels use system fonts and do not require Nerd Fonts. Nerd Fonts remain optional for custom layouts and actions that use Nerd Font glyphs.
++
+@@ -111 +117 @@ Go to **System Settings** → **Keyboard** → **Virtual Keyboard**, and select
+-Add the input method option with the value `"fcitx5-osk-kwin-launcher --sddm"` to `kwin_wayland`.
++Add the input method option with the value `"fcitx5-osk-kwin-launcher --sddm --show-on-text-input"` to `kwin_wayland`.
+@@ -121 +127 @@ GreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell
+-CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1 --inputmethod "fcitx5-osk-kwin-launcher --sddm"
++CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1 --inputmethod "fcitx5-osk-kwin-launcher --sddm --show-on-text-input"
+@@ -133 +139,17 @@ GreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell
+-CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1 --inputmethod "/usr/local/bin/fcitx5-osk-kwin-launcher --sddm"
++CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1 --inputmethod "/usr/local/bin/fcitx5-osk-kwin-launcher --sddm --show-on-text-input"
++```
++
++The SDDM greeter runs as a separate system user and cannot execute binaries from a private home directory. Install the OSK and launcher system-wide, then enable the generated drop-in:
++
++```bash
++cmake -S . -B build-sddm \
++  -DCMAKE_INSTALL_PREFIX=/usr/local \
++  -DCMAKE_INSTALL_SYSCONFDIR=/etc \
++  -DDBUS_CONFIG_PARENT_DIR=/etc \
++  -DCARGO_TARGET_DIR="$PWD/build/cargo_target"
++cmake --build build-sddm --parallel
++sudo cmake --install build-sddm --component Fcitx5Osk
++sudo cmake --install build-sddm --component Fcitx5OskKwinLauncher
++sudo install -D -m 0644 \
++  /usr/local/share/fcitx5-osk/examples/sddm/90-fcitx5-osk.conf \
++  /etc/sddm.conf.d/90-fcitx5-osk.conf
+@@ -135,0 +158,2 @@ CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --loc
++The `CARGO_TARGET_DIR` option lets a system-wide CMake build reuse an existing release build. Reboot after applying the SDDM configuration; restarting SDDM logs out the current session.
++
+diff --git a/assets/key_sets/default.toml b/assets/key_sets/default.toml
+index 703d647..77bb36c 100644
+--- a/assets/key_sets/default.toml
++++ b/assets/key_sets/default.toml
+@@ -82 +82 @@ kc = -21
+-p = {ks = 0xff08, s = "󰁮", kc = 22, f = "fcitx5 osk nerd"}
++p = {ks = 0xff08, s = "Bksp", kc = 22}
+@@ -85 +85 @@ p = {ks = 0xff08, s = "󰁮", kc = 22, f = "fcitx5 osk nerd"}
+-p = {ks = 0xff09, s = "󰌒", kc = 23, f = "fcitx5 osk nerd"}
++p = {ks = 0xff09, s = "Tab", kc = 23}
+@@ -166 +166 @@ kc = -51
+-p = {ks = 0xffe5, s = "󰑤", kc = 66, f = "fcitx5 osk nerd"}
++p = {ks = 0xffe5, s = "Caps", kc = 66}
+@@ -238 +238 @@ kc = -48
+-p = {ks = 0xff0d, s = "󰌑", kc = 36, f = "fcitx5 osk nerd"}
++p = {ks = 0xff0d, s = "Enter", kc = 36}
+@@ -310 +310 @@ p = {ks = 0xffe3, s = "Ctrl", kc = 37}
+-p = {ks = 0xffeb, s = "󰘳", kc = 133, f = "fcitx5 osk nerd"}
++p = {ks = 0xffeb, s = "Win", kc = 133}
+@@ -322 +322 @@ p = {ks = 0xffea, s = "Alt", kc = 108}
+-p = {ks = 0xffec, s = "󰘳", kc = 134, f = "fcitx5 osk nerd"}
++p = {ks = 0xffec, s = "Win", kc = 134}
+@@ -331 +331 @@ p = {ks = 0xffe4, s = "Ctrl", kc = 105}
+-p = {ks = 0x08fb, s = "󰜱", kc = 113, f = "fcitx5 osk nerd"}
++p = {ks = 0x08fb, s = "←", kc = 113}
+@@ -334 +334 @@ p = {ks = 0x08fb, s = "󰜱", kc = 113, f = "fcitx5 osk nerd"}
+-p = {ks = 0x08fc, s = "󰜷", kc = 111, f = "fcitx5 osk nerd"}
++p = {ks = 0x08fc, s = "↑", kc = 111}
+@@ -337 +337 @@ p = {ks = 0x08fc, s = "󰜷", kc = 111, f = "fcitx5 osk nerd"}
+-p = {ks = 0x08fe, s = "󰜮", kc = 116, f = "fcitx5 osk nerd"}
++p = {ks = 0x08fe, s = "↓", kc = 116}
+@@ -340 +340 @@ p = {ks = 0x08fe, s = "󰜮", kc = 116, f = "fcitx5 osk nerd"}
+-p = {ks = 0x08fd, s = "󰜴", kc = 114, f = "fcitx5 osk nerd"}
++p = {ks = 0x08fd, s = "→", kc = 114}
+@@ -467 +467 @@ ks = 0xff09
+-s = "󰌒"
++s = "Tab"
+@@ -469 +468,0 @@ kc = 23
+-f = "fcitx5 osk nerd"
+@@ -477 +476 @@ kc = -43
+-s = "󰜱"
++s = "←"
+@@ -480 +478,0 @@ kc = 113
+-f = "fcitx5 osk nerd"
+@@ -488 +486 @@ kc = -44
+-s = "󰜮"
++s = "↓"
+@@ -491 +488,0 @@ kc = 116
+-f = "fcitx5 osk nerd"
+@@ -499 +496 @@ kc = -45
+-s = "󰜷"
++s = "↑"
+@@ -502 +498,0 @@ kc = 111
+-f = "fcitx5 osk nerd"
+@@ -510 +506 @@ kc = -46
+-s = "󰜴"
++s = "→"
+@@ -513 +508,0 @@ kc = 114
+-f = "fcitx5 osk nerd"
+diff --git a/fcitx5-osk-key-helper/src/config.rs b/fcitx5-osk-key-helper/src/config.rs
+index 8c841aa..e838946 100644
+--- a/fcitx5-osk-key-helper/src/config.rs
++++ b/fcitx5-osk-key-helper/src/config.rs
+@@ -44,0 +45,2 @@ fn default_keycodes() -> Vec<u16> {
++        133, // Left Super
++        134, // Right Super
+diff --git a/fcitx5-osk-kwin-launcher/src/dbus.rs b/fcitx5-osk-kwin-launcher/src/dbus.rs
+index 6275019..a113e79 100644
+--- a/fcitx5-osk-kwin-launcher/src/dbus.rs
++++ b/fcitx5-osk-kwin-launcher/src/dbus.rs
+@@ -123,0 +124,3 @@ pub mod client {
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn osk_enabled(&self) -> ZbusResult<bool>;
++
+@@ -125,0 +129,15 @@ pub mod client {
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn show_osk(&self) -> ZbusResult<()>;
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn hide_osk(&self) -> ZbusResult<()>;
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn start_osk(&self) -> ZbusResult<()>;
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn stop_osk(&self) -> ZbusResult<()>;
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn restart_osk(&self) -> ZbusResult<()>;
+@@ -129,0 +148,5 @@ pub mod server {
++    use std::sync::{
++        Arc,
++        atomic::{AtomicBool, Ordering},
++    };
++
+@@ -140,0 +164 @@ pub mod server {
++        osk_enabled: Arc<AtomicBool>,
+@@ -144,2 +168,2 @@ pub mod server {
+-        pub fn new(tx: UnboundedSender<Message>) -> Self {
+-            Self { tx }
++        pub fn new(tx: UnboundedSender<Message>, osk_enabled: Arc<AtomicBool>) -> Self {
++            Self { tx, osk_enabled }
+@@ -168,0 +193,5 @@ pub mod server {
++        #[tracing::instrument(level = "debug", skip(self), ret)]
++        async fn osk_enabled(&self) -> zbus::fdo::Result<bool> {
++            Ok(self.osk_enabled.load(Ordering::Relaxed))
++        }
++
+@@ -181,0 +211,25 @@ pub mod server {
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn show_osk(&self) -> zbus::fdo::Result<()> {
++            self.send(Message::ShowOsk)
++        }
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn hide_osk(&self) -> zbus::fdo::Result<()> {
++            self.send(Message::HideOsk)
++        }
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn start_osk(&self) -> zbus::fdo::Result<()> {
++            self.send(Message::StartOsk)
++        }
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn stop_osk(&self) -> zbus::fdo::Result<()> {
++            self.send(Message::StopOsk)
++        }
++
++        #[tracing::instrument(level = "debug", skip(self), err, ret)]
++        async fn restart_osk(&self) -> zbus::fdo::Result<()> {
++            self.send(Message::RestartOsk)
++        }
+diff --git a/fcitx5-osk-kwin-launcher/src/main.rs b/fcitx5-osk-kwin-launcher/src/main.rs
+index 9549c74..8e517c6 100644
+--- a/fcitx5-osk-kwin-launcher/src/main.rs
++++ b/fcitx5-osk-kwin-launcher/src/main.rs
+@@ -58,0 +59,4 @@ struct Args {
++
++    /// Show the keyboard whenever a text-input client becomes active, even if KWin is not in tablet mode.
++    #[arg(long, default_missing_value = "true")]
++    show_on_text_input: bool,
+@@ -63,0 +68,5 @@ enum Message {
++    ShowOsk,
++    HideOsk,
++    StartOsk,
++    StopOsk,
++    RestartOsk,
+@@ -77,0 +87,36 @@ async fn owner(
++async fn osk_services_if_running() -> Result<Option<Fcitx5OskServices>> {
++    let connection = Connection::session().await?;
++    let dbus_proxy = DBusProxy::new(&connection).await?;
++    let service_name = WellKnownName::try_from(common_dbus::SERVICE_NAME)?;
++    if owner(&dbus_proxy, service_name).await?.is_none() {
++        return Ok(None);
++    }
++    Ok(Some(Fcitx5OskServices::new_with(&connection).await?))
++}
++
++async fn start_osk_service() -> Result<()> {
++    let connection = Connection::session().await?;
++    let dbus_proxy = DBusProxy::new(&connection).await?;
++    let service_name = WellKnownName::try_from(common_dbus::SERVICE_NAME)?;
++    if owner(&dbus_proxy, service_name.clone()).await?.is_none() {
++        let result = dbus_proxy.start_service_by_name(service_name, 0).await?;
++        tracing::info!("started Fcitx 5 OSK D-Bus service: {result}");
++    }
++    Ok(())
++}
++
++async fn launcher_osk_enabled(
++    controller: Option<&Fcitx5OskKwinLauncherControllerServiceProxy<'_>>,
++) -> bool {
++    match controller {
++        Some(controller) => match controller.osk_enabled().await {
++            Ok(enabled) => enabled,
++            Err(error) => {
++                tracing::warn!("unable to read OSK enabled state; assuming enabled: {error}");
++                true
++            }
++        },
++        None => true,
++    }
++}
++
+@@ -81,0 +127 @@ async fn watch_fcitx5_osk(
++    launcher_controller: Option<Fcitx5OskKwinLauncherControllerServiceProxy<'static>>,
+@@ -96 +142,9 @@ async fn watch_fcitx5_osk(
+-                if started || shutdown_flag.get().is_shutting_down() {
++                if shutdown_flag.get().is_shutting_down() {
++                    break;
++                }
++                let enabled = launcher_osk_enabled(launcher_controller.as_ref()).await;
++                if !enabled {
++                    // Keep the KWin provider and its Fcitx connection alive;
++                    // wait for an explicit Start request from the tray.
++                    started = false;
++                } else if has_socket && started {
+@@ -101 +155,2 @@ async fn watch_fcitx5_osk(
+-                    // start a new one
++                    // Restart the OSK in-place when possible. This preserves
++                    // the KWin provider and the running Fcitx 5 daemon.
+@@ -216,0 +272 @@ async fn watch_kwin_virtual_keyboard(
++    launcher_controller: Option<&Fcitx5OskKwinLauncherControllerServiceProxy<'_>>,
+@@ -217,0 +274 @@ async fn watch_kwin_virtual_keyboard(
++    show_on_text_input: bool,
+@@ -295,0 +353,7 @@ async fn watch_kwin_virtual_keyboard(
++        update_keyboard_visibility(
++            fcitx5_osk_services,
++            kwin_services,
++            launcher_controller,
++            show_on_text_input,
++        )
++        .await?;
+@@ -297,11 +361,7 @@ async fn watch_kwin_virtual_keyboard(
+-            let active = kwin_services.virtual_keyboard().active().await?;
+-            let tablet_mode = kwin_services.tablet_mode().tablet_mode().await?;
+-            // check tablet mode, show only if it is in tablet mode.
+-            tracing::debug!("kwin virtual keyboard active: {active}, tablet mode: {tablet_mode}");
+-            if active
+-                && tablet_mode
+-                && let Err(e) = fcitx5_osk_services.controller().show().await
+-            {
+-                // allow error
+-                tracing::error!("Unable to call `show` of fcitx5 osk: {e:#?}");
+-            }
++            update_keyboard_visibility(
++                fcitx5_osk_services,
++                kwin_services,
++                launcher_controller,
++                show_on_text_input,
++            )
++            .await?;
+@@ -312,0 +373,20 @@ async fn watch_kwin_virtual_keyboard(
++async fn update_keyboard_visibility(
++    fcitx5_osk_services: &Fcitx5OskServices,
++    kwin_services: &KwinServices,
++    launcher_controller: Option<&Fcitx5OskKwinLauncherControllerServiceProxy<'_>>,
++    show_on_text_input: bool,
++) -> Result<()> {
++    let active = kwin_services.virtual_keyboard().active().await?;
++    let tablet_mode = kwin_services.tablet_mode().tablet_mode().await?;
++    tracing::debug!("kwin virtual keyboard active: {active}, tablet mode: {tablet_mode}");
++
++    if launcher_osk_enabled(launcher_controller).await
++        && active
++        && (tablet_mode || show_on_text_input)
++        && let Err(e) = fcitx5_osk_services.controller().show().await
++    {
++        tracing::error!("Unable to call `show` of fcitx5 osk: {e:#?}");
++    }
++    Ok(())
++}
++
+@@ -350 +430,4 @@ fn health_check_seconds() -> u64 {
+-async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
++async fn dbus_eventloop(
++    mut rx: UnboundedReceiver<Message>,
++    osk_enabled_state: Arc<AtomicBool>,
++) {
+@@ -360,0 +444,4 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
++    let mut has_registered = false;
++    // This is deliberately session-local. A new Plasma session starts enabled,
++    // and the SDDM launcher has its own process and does not use this state.
++    let mut osk_enabled = true;
+@@ -362,0 +450,2 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
++        let mut shutdown_osk = false;
++        let mut start_service_after_shutdown = false;
+@@ -371,0 +461 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
++                has_registered = true;
+@@ -374 +464,76 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
+-                need_restart = true;
++                need_restart = osk_enabled;
++                shutdown_osk = need_restart;
++            }
++            Message::ShowOsk => {
++                if osk_enabled {
++                    match Fcitx5OskServices::new().await {
++                        Ok(services) => {
++                            if let Err(e) = services.controller().force_show().await {
++                                tracing::error!("unable to show the keyboard: {e:?}");
++                            }
++                        }
++                        Err(e) => tracing::error!("unable to connect to the keyboard: {e:?}"),
++                    }
++                }
++            }
++            Message::HideOsk => {
++                if osk_enabled {
++                    match Fcitx5OskServices::new().await {
++                        Ok(services) => {
++                            if let Err(e) = services.controller().force_hide().await {
++                                tracing::error!("unable to hide the keyboard: {e:?}");
++                            }
++                        }
++                        Err(e) => tracing::error!("unable to connect to the keyboard: {e:?}"),
++                    }
++                }
++            }
++            Message::StartOsk => {
++                osk_enabled = true;
++                osk_enabled_state.store(true, Ordering::Relaxed);
++                match osk_services_if_running().await {
++                    Ok(Some(_)) => tracing::debug!("Fcitx 5 OSK is already running"),
++                    Ok(None) => {
++                        if has_registered
++                            && last_register.elapsed() <= health_check_timeout_duration
++                        {
++                            if let Err(e) = start_osk_service().await {
++                                tracing::error!("unable to start the keyboard service: {e:?}");
++                                need_restart = true;
++                            }
++                        } else {
++                            need_restart = true;
++                        }
++                    }
++                    Err(e) => {
++                        tracing::error!("unable to check the keyboard state: {e:?}");
++                        need_restart = true;
++                    }
++                }
++            }
++            Message::RestartOsk => {
++                osk_enabled = true;
++                osk_enabled_state.store(true, Ordering::Relaxed);
++                shutdown_osk = true;
++                if has_registered && last_register.elapsed() <= health_check_timeout_duration {
++                    start_service_after_shutdown = true;
++                } else {
++                    need_restart = true;
++                }
++            }
++            Message::StopOsk => {
++                // Mark disabled before shutting down, so health checks and
++                // lock-screen changes cannot immediately bring it back.
++                osk_enabled = false;
++                osk_enabled_state.store(false, Ordering::Relaxed);
++                match osk_services_if_running().await {
++                    Ok(Some(services)) => {
++                        if let Err(e) = services.controller().force_shutdown().await {
++                            tracing::error!("unable to shut down the keyboard: {e:?}");
++                        } else {
++                            tracing::info!("Fcitx 5 OSK has been asked to exit");
++                        }
++                    }
++                    Ok(None) => tracing::debug!("the keyboard is already stopped"),
++                    Err(e) => tracing::error!("unable to connect to the keyboard: {e:?}"),
++                }
+@@ -377 +542,4 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
+-                if health_check_enabled && last_register.elapsed() > health_check_timeout_duration {
++                if osk_enabled
++                    && health_check_enabled
++                    && last_register.elapsed() > health_check_timeout_duration
++                {
+@@ -378,0 +547 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
++                    shutdown_osk = true;
+@@ -382 +551 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
+-        if need_restart && !kwin_input_method.is_empty() {
++        if shutdown_osk {
+@@ -384,2 +553,2 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
+-            match Fcitx5OskServices::new().await {
+-                Ok(services) => {
++            match osk_services_if_running().await {
++                Ok(Some(services)) => {
+@@ -394,3 +563,2 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
+-                Err(e) => {
+-                    tracing::error!("unable to create Fcitx5OskServices: {e:?}");
+-                }
++                Ok(None) => tracing::debug!("the keyboard is already stopped"),
++                Err(e) => tracing::error!("unable to connect to the keyboard: {e:?}"),
+@@ -397,0 +566,18 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
++        }
++        if start_service_after_shutdown
++            && let Err(e) = start_osk_service().await
++        {
++            tracing::error!("unable to start the keyboard service after restart: {e:?}");
++            need_restart = true;
++        }
++        if need_restart {
++            // The KWin launcher may not have registered yet. Read the current
++            // configured provider as a fallback so Start also works early in
++            // a session.
++            if let Ok(configured) = kwin::cur_input_method(kreadconfig.as_ref()).await
++                && !configured.is_empty()
++            {
++                kwin_input_method = configured;
++            }
++        }
++        if need_restart && !kwin_input_method.is_empty() {
+@@ -407,0 +594,2 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
++        } else if need_restart {
++            tracing::error!("cannot start Fcitx 5 OSK: KWin InputMethod is not configured");
+@@ -429,0 +618 @@ async fn run_dbus_server(args: &Args) -> Result<()> {
++    let osk_enabled_state = Arc::new(AtomicBool::new(true));
+@@ -431 +620,2 @@ async fn run_dbus_server(args: &Args) -> Result<()> {
+-    let fcitx5_osk_kwin_launcher_service = Fcitx5OskKwinLauncherService::new(tx.clone());
++    let fcitx5_osk_kwin_launcher_service =
++        Fcitx5OskKwinLauncherService::new(tx.clone(), osk_enabled_state.clone());
+@@ -437 +627 @@ async fn run_dbus_server(args: &Args) -> Result<()> {
+-        _ = dbus_eventloop(rx) => {
++        _ = dbus_eventloop(rx, osk_enabled_state) => {
+@@ -525,0 +716 @@ async fn run(args: &Args) -> Result<()> {
++        let launcher_controller = fcitx5_osk_kwin_launcher_controller_service.clone();
+@@ -530,0 +722 @@ async fn run(args: &Args) -> Result<()> {
++                Some(launcher_controller),
+@@ -556 +748 @@ async fn run(args: &Args) -> Result<()> {
+-        _ = health_check(fcitx5_osk_kwin_launcher_controller_service, &cur_input_method) => {
++        _ = health_check(fcitx5_osk_kwin_launcher_controller_service.clone(), &cur_input_method) => {
+@@ -575 +767,7 @@ async fn run(args: &Args) -> Result<()> {
+-        res = watch_kwin_virtual_keyboard(&services, &kwin_services, lockscreen_active) => {
++        res = watch_kwin_virtual_keyboard(
++            &services,
++            &kwin_services,
++            Some(&fcitx5_osk_kwin_launcher_controller_service),
++            lockscreen_active,
++            args.show_on_text_input,
++        ) => {
+@@ -636,2 +834,8 @@ async fn run_in_sddm(args: &Args) -> Result<()> {
+-            if let Err(e) =
+-                watch_fcitx5_osk(&connection, socket, wayland_display, shutdown_flag.clone()).await
++            if let Err(e) = watch_fcitx5_osk(
++                &connection,
++                socket,
++                wayland_display,
++                None,
++                shutdown_flag.clone(),
++            )
++            .await
+@@ -652 +856,7 @@ async fn run_in_sddm(args: &Args) -> Result<()> {
+-        res = watch_kwin_virtual_keyboard(&services, &kwin_services, true) => {
++        res = watch_kwin_virtual_keyboard(
++            &services,
++            &kwin_services,
++            None,
++            true,
++            args.show_on_text_input,
++        ) => {
+diff --git a/fcitx5-osk-mode-recovery/CMakeLists.txt b/fcitx5-osk-mode-recovery/CMakeLists.txt
+new file mode 100644
+index 0000000..a7baff6
+--- /dev/null
++++ b/fcitx5-osk-mode-recovery/CMakeLists.txt
+@@ -0,0 +1,22 @@
++find_package(Fcitx5Core 5.1.19 REQUIRED)
++find_package(Fcitx5ModuleDBus 5.1.19 REQUIRED)
++
++add_library(fcitx5oskmoderecovery MODULE mode_recovery.cpp)
++target_compile_features(fcitx5oskmoderecovery PRIVATE cxx_std_20)
++target_link_libraries(fcitx5oskmoderecovery PRIVATE
++    Fcitx5::Core
++    Fcitx5::Module::DBus
++)
++
++set(FCITX5_OSK_FCITX_ADDON_LIB_DIR "${CMAKE_INSTALL_LIBDIR}/fcitx5" CACHE PATH
++    "Directory used to install the Fcitx 5 OSK mode recovery addon")
++
++configure_file(fcitx5oskmoderecovery.conf.in
++    "${CMAKE_CURRENT_BINARY_DIR}/fcitx5oskmoderecovery.conf" @ONLY)
++
++install(TARGETS fcitx5oskmoderecovery
++    LIBRARY DESTINATION "${FCITX5_OSK_FCITX_ADDON_LIB_DIR}"
++    COMPONENT Fcitx5OskModeRecovery)
++install(FILES "${CMAKE_CURRENT_BINARY_DIR}/fcitx5oskmoderecovery.conf"
++    DESTINATION "${CMAKE_INSTALL_DATADIR}/fcitx5/addon"
++    COMPONENT Fcitx5OskModeRecovery)
+diff --git a/fcitx5-osk-mode-recovery/fcitx5oskmoderecovery.conf.in b/fcitx5-osk-mode-recovery/fcitx5oskmoderecovery.conf.in
+new file mode 100644
+index 0000000..934109d
+--- /dev/null
++++ b/fcitx5-osk-mode-recovery/fcitx5oskmoderecovery.conf.in
+@@ -0,0 +1,12 @@
++[Addon]
++Name=Fcitx 5 OSK Mode Recovery
++Comment=Restore the physical keyboard UI after the virtual keyboard exits
++Type=SharedLibrary
++Library=libfcitx5oskmoderecovery
++Category=Module
++Version=1.0
++OnDemand=False
++
++[Addon/Dependencies]
++0=core:5.1.19
++1=dbus
+diff --git a/fcitx5-osk-mode-recovery/mode_recovery.cpp b/fcitx5-osk-mode-recovery/mode_recovery.cpp
+new file mode 100644
+index 0000000..c65b09f
+--- /dev/null
++++ b/fcitx5-osk-mode-recovery/mode_recovery.cpp
+@@ -0,0 +1,63 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Codex
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <memory>
++#include <string>
++
++#include <fcitx-utils/dbus/servicewatcher.h>
++#include <fcitx-utils/log.h>
++#include <fcitx/addonfactory.h>
++#include <fcitx/addonmanager.h>
++#include <fcitx/instance.h>
++
++#include <dbus_public.h>
++
++namespace fcitx {
++
++namespace {
++
++constexpr char kVirtualKeyboardService[] = "org.fcitx.Fcitx5.VirtualKeyboard";
++
++class ModeRecovery final : public AddonInstance {
++private:
++    FCITX_ADDON_DEPENDENCY_LOADER(dbus, instance_->addonManager());
++
++    Instance *instance_;
++    dbus::Bus *bus_ = nullptr;
++    std::unique_ptr<dbus::ServiceWatcher> watcher_;
++    std::unique_ptr<dbus::ServiceWatcherEntry> watcherEntry_;
++
++public:
++    explicit ModeRecovery(Instance *instance) : instance_(instance) {
++        bus_ = dbus()->call<IDBusModule::bus>();
++        watcher_ = std::make_unique<dbus::ServiceWatcher>(*bus_);
++        watcherEntry_ = watcher_->watchService(
++            kVirtualKeyboardService,
++            [this](const std::string &, const std::string &,
++                   const std::string &newOwner) {
++                if (!newOwner.empty() ||
++                    instance_->inputMethodMode() !=
++                        InputMethodMode::OnScreenKeyboard) {
++                    return;
++                }
++
++                FCITX_INFO() << "Virtual keyboard service disappeared; "
++                                "restoring the physical keyboard UI";
++                instance_->setInputMethodMode(
++                    InputMethodMode::PhysicalKeyboard);
++            });
++    }
++};
++
++class ModeRecoveryFactory final : public AddonFactory {
++    AddonInstance *create(AddonManager *manager) override {
++        return new ModeRecovery(manager->instance());
++    }
++};
++
++} // namespace
++} // namespace fcitx
++
++FCITX_ADDON_FACTORY_V2(fcitx5oskmoderecovery, fcitx::ModeRecoveryFactory)
+diff --git a/fcitx5-osk-tray/Cargo.toml b/fcitx5-osk-tray/Cargo.toml
+new file mode 100644
+index 0000000..adf6735
+--- /dev/null
++++ b/fcitx5-osk-tray/Cargo.toml
+@@ -0,0 +1,13 @@
++[package]
++name = "fcitx5-osk-tray"
++authors.workspace = true
++version.workspace = true
++edition.workspace = true
++license-file.workspace = true
++keywords.workspace = true
++repository.workspace = true
++
++[dependencies]
++ksni.workspace = true
++tokio.workspace = true
++zbus.workspace = true
+diff --git a/fcitx5-osk-tray/src/main.rs b/fcitx5-osk-tray/src/main.rs
+new file mode 100644
+index 0000000..40b7a22
+--- /dev/null
++++ b/fcitx5-osk-tray/src/main.rs
+@@ -0,0 +1,114 @@
++use ksni::{Tray, TrayMethods, menu::StandardItem};
++use zbus::Connection;
++
++#[zbus::proxy(
++    default_service = "fyi.fortime.Fcitx5Osk.KwinLauncher",
++    default_path = "/fyi/fortime/Fcitx5Osk/KwinLauncher/Controller",
++    interface = "fyi.fortime.Fcitx5Osk.KwinLauncher.Controller1"
++)]
++trait Fcitx5OskKwinLauncherControllerService {
++    async fn show_osk(&self) -> zbus::Result<()>;
++    async fn hide_osk(&self) -> zbus::Result<()>;
++    async fn start_osk(&self) -> zbus::Result<()>;
++    async fn stop_osk(&self) -> zbus::Result<()>;
++    async fn restart_osk(&self) -> zbus::Result<()>;
++}
++
++#[derive(Clone, Copy)]
++enum Action {
++    Show,
++    Hide,
++    Start,
++    Stop,
++    Restart,
++}
++
++impl Action {
++    async fn send(self) -> zbus::Result<()> {
++        let connection = Connection::session().await?;
++        let controller = Fcitx5OskKwinLauncherControllerServiceProxy::new(&connection).await?;
++        match self {
++            Self::Show => controller.show_osk().await,
++            Self::Hide => controller.hide_osk().await,
++            Self::Start => controller.start_osk().await,
++            Self::Stop => controller.stop_osk().await,
++            Self::Restart => controller.restart_osk().await,
++        }
++    }
++
++    fn dispatch(self) {
++        tokio::spawn(async move {
++            if let Err(error) = self.send().await {
++                eprintln!("Unable to control Fcitx 5 OSK: {error}");
++            }
++        });
++    }
++}
++
++struct OskTray;
++
++impl Tray for OskTray {
++    fn id(&self) -> String {
++        "fyi.fortime.Fcitx5Osk".into()
++    }
++
++    fn title(&self) -> String {
++        "Fcitx 5 OSK".into()
++    }
++
++    fn icon_name(&self) -> String {
++        "fyi.fortime.Fcitx5Osk".into()
++    }
++
++    fn activate(&mut self, _x: i32, _y: i32) {
++        Action::Show.dispatch();
++    }
++
++    fn secondary_activate(&mut self, _x: i32, _y: i32) {
++        Action::Hide.dispatch();
++    }
++
++    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
++        vec![
++            StandardItem {
++                label: "Show keyboard".into(),
++                activate: Box::new(|_| Action::Show.dispatch()),
++                ..Default::default()
++            }
++            .into(),
++            StandardItem {
++                label: "Hide keyboard".into(),
++                activate: Box::new(|_| Action::Hide.dispatch()),
++                ..Default::default()
++            }
++            .into(),
++            ksni::MenuItem::Separator,
++            StandardItem {
++                label: "Start Fcitx 5 OSK".into(),
++                activate: Box::new(|_| Action::Start.dispatch()),
++                ..Default::default()
++            }
++            .into(),
++            StandardItem {
++                label: "Exit Fcitx 5 OSK".into(),
++                activate: Box::new(|_| Action::Stop.dispatch()),
++                ..Default::default()
++            }
++            .into(),
++            StandardItem {
++                label: "Restart Fcitx 5 OSK".into(),
++                activate: Box::new(|_| Action::Restart.dispatch()),
++                ..Default::default()
++            }
++            .into(),
++        ]
++    }
++}
++
++#[tokio::main(flavor = "current_thread")]
++async fn main() {
++    match OskTray.spawn().await {
++        Ok(_handle) => std::future::pending::<()>().await,
++        Err(error) => eprintln!("Unable to start the Fcitx 5 OSK tray icon: {error}"),
++    }
++}
+diff --git a/fcitx5-osk/src/app/wayland/input_method.rs b/fcitx5-osk/src/app/wayland/input_method.rs
+index 82591ce..5dd6bfe 100644
+--- a/fcitx5-osk/src/app/wayland/input_method.rs
++++ b/fcitx5-osk/src/app/wayland/input_method.rs
+@@ -727,0 +728 @@ mod v1 {
++            Ok(())
+diff --git a/fcitx5-osk/src/app/wayland/output.rs b/fcitx5-osk/src/app/wayland/output.rs
+index 18d5c95..608d18b 100644
+--- a/fcitx5-osk/src/app/wayland/output.rs
++++ b/fcitx5-osk/src/app/wayland/output.rs
+@@ -768,0 +769 @@ fn listen(output_context: &OutputContext) -> Result<impl Future<Output = Result<
++        Ok(())
+diff --git a/fcitx5-osk/src/config.rs b/fcitx5-osk/src/config.rs
+index c481247..8570476 100644
+--- a/fcitx5-osk/src/config.rs
++++ b/fcitx5-osk/src/config.rs
+@@ -241,0 +242,2 @@ fn default_modifier_workaround_keycodes() -> Vec<u16> {
++        133, // Left Super
++        134, // Right Super
+diff --git a/fcitx5-osk/src/layout.rs b/fcitx5-osk/src/layout.rs
+index afe8b73..5a1ba0f 100644
+--- a/fcitx5-osk/src/layout.rs
++++ b/fcitx5-osk/src/layout.rs
+@@ -738 +738 @@ impl ToolbarLayout {
+-            nerd_btn('󰒮', font_size, unit)
++            ui_button('<', font_size, unit)
+@@ -748 +748 @@ impl ToolbarLayout {
+-            nerd_btn('󰒭', font_size, unit)
++            ui_button('>', font_size, unit)
+@@ -788 +788 @@ impl ToolbarLayout {
+-                nerd_btn('󰁄', font_size, unit).on_release_with(Some(move || message.clone())),
++                ui_button('x', font_size, unit).on_release_with(Some(move || message.clone())),
+@@ -821 +821 @@ impl ToolbarLayout {
+-                .push(nerd_icon('󰏪', font_size))
++                .push(ui_glyph('I', font_size))
+@@ -834 +834 @@ impl ToolbarLayout {
+-                .push(nerd_icon('󰏘', font_size))
++                .push(ui_glyph('T', font_size))
+@@ -851 +851 @@ impl ToolbarLayout {
+-                    nerd_btn('', font_size, unit)
++                    ui_button('+', font_size, unit)
+@@ -868 +868 @@ impl ToolbarLayout {
+-            nerd_btn('󰘮', font_size, unit)
++            ui_button('S', font_size, unit)
+@@ -1486 +1486 @@ where
+-fn nerd_icon<'a, Message: 'a>(icon: char, size: KLength) -> Element<'a, Message> {
++fn ui_glyph<'a, Message: 'a>(icon: char, size: KLength) -> Element<'a, Message> {
+@@ -1490 +1489,0 @@ fn nerd_icon<'a, Message: 'a>(icon: char, size: KLength) -> Element<'a, Message>
+-        .font(font::load("fcitx5 osk nerd"))
+@@ -1495 +1494 @@ fn nerd_icon<'a, Message: 'a>(icon: char, size: KLength) -> Element<'a, Message>
+-fn nerd_btn<'a, Message: 'a>(
++fn ui_button<'a, Message: 'a>(
+@@ -1500 +1499 @@ fn nerd_btn<'a, Message: 'a>(
+-    ExtButton::new(nerd_icon(icon, font_size))
++    ExtButton::new(ui_glyph(icon, font_size))
+diff --git a/fcitx5-osk/src/main.rs b/fcitx5-osk/src/main.rs
+index 8bca484..033d797 100644
+--- a/fcitx5-osk/src/main.rs
++++ b/fcitx5-osk/src/main.rs
+@@ -43,0 +44,2 @@ enum Command {
++    /// Hides the virtual keyboard.
++    ForceHide,
+@@ -151,0 +154,3 @@ fn run(args: Args) -> Result<()> {
++        Command::ForceHide => {
++            return async_run(force_hide_keyboard);
++        }
+@@ -239,0 +245,6 @@ async fn force_show_keyboard() -> Result<()> {
++async fn force_hide_keyboard() -> Result<()> {
++    let connection = Connection::session().await?;
++    let controller = Fcitx5OskControllerServiceProxy::new(&connection).await?;
++    Ok(controller.force_hide().await?)
++}
++
+diff --git a/pkg/archlinux/PKGBUILD b/pkg/archlinux/PKGBUILD
+index 20a1550..9060d99 100644
+--- a/pkg/archlinux/PKGBUILD
++++ b/pkg/archlinux/PKGBUILD
+@@ -7,0 +8 @@ pkgname=(
++    fcitx5-osk-tray-git
+@@ -20,2 +21,3 @@ options=(!lto)
+-depends=('fcitx5' 'ttf-font-nerd')
+-optdepends=('kwin: needed by kwin launcher')
++depends=('fcitx5')
++optdepends=('kwin: needed by kwin launcher'
++            'ttf-font-nerd: Nerd Font glyphs for custom layouts and actions')
+@@ -51,0 +54,6 @@ package_fcitx5-osk-kwin-launcher-git() {
++
++package_fcitx5-osk-tray-git() {
++  depends=('fcitx5-osk-git')
++  optdepends=('plasma-workspace: show the tray icon in a Plasma panel')
++  DESTDIR="$pkgdir" cmake --install "${srcdir}/build-${_pkgver}" --component Fcitx5OskTray
++}
+diff --git a/pkg/kubuntu/26.04/90-fcitx5-osk.conf.in b/pkg/kubuntu/26.04/90-fcitx5-osk.conf.in
+new file mode 100644
+index 0000000..de9b59e
+--- /dev/null
++++ b/pkg/kubuntu/26.04/90-fcitx5-osk.conf.in
+@@ -0,0 +1,2 @@
++[Wayland]
++CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1 --inputmethod "@INSTALL_BIN_DIR@/fcitx5-osk-kwin-launcher --sddm --show-on-text-input"
+diff --git a/pkg/share/applications/fyi.fortime.Fcitx5Osk.KwinLauncher.desktop.in b/pkg/share/applications/fyi.fortime.Fcitx5Osk.KwinLauncher.desktop.in
+index 1c512b9..2f1736f 100644
+--- a/pkg/share/applications/fyi.fortime.Fcitx5Osk.KwinLauncher.desktop.in
++++ b/pkg/share/applications/fyi.fortime.Fcitx5Osk.KwinLauncher.desktop.in
+@@ -5 +5 @@ Comment=An Input Method to Start fcitx5 and fcitx5-osk in Kwin Wayland.
+-Exec=@INSTALL_BIN_DIR@/fcitx5-osk-kwin-launcher --fcitx5-reopen
++Exec=@INSTALL_BIN_DIR@/fcitx5-osk-kwin-launcher --fcitx5-reopen --show-on-text-input
+diff --git a/pkg/share/applications/fyi.fortime.Fcitx5Osk.Tray.desktop.in b/pkg/share/applications/fyi.fortime.Fcitx5Osk.Tray.desktop.in
+new file mode 100644
+index 0000000..120485e
+--- /dev/null
++++ b/pkg/share/applications/fyi.fortime.Fcitx5Osk.Tray.desktop.in
+@@ -0,0 +1,9 @@
++[Desktop Entry]
++Type=Application
++Name=Fcitx 5 OSK tray icon
++Comment=Show or hide the Fcitx 5 on-screen keyboard
++Exec=@INSTALL_BIN_DIR@/fcitx5-osk-tray
++Icon=fyi.fortime.Fcitx5Osk
++OnlyShowIn=KDE;
++Terminal=false
++StartupNotify=false
