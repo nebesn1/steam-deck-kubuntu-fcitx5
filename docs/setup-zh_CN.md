@@ -13,12 +13,14 @@ sudo apt full-upgrade
 
 这次系统升级也修复了本机 USB-C 扩展坞断连问题；它不是中文输入所需的特殊步骤，但建议先让 Kubuntu 处于完整更新状态。
 
-安装 Fcitx 5 与中文拼音组件：
+Kubuntu 26.04 新装后通常不会自带 Fcitx 5 和中文输入组件。先安装以下 APT 软件包：
 
 ```bash
-sudo apt install fcitx5 fcitx5-chinese-addons fcitx5-pinyin
+sudo apt install fcitx5 fcitx5-chinese-addons fcitx5-pinyin fcitx5-module-lua
 im-config -n fcitx5
 ```
+
+对应的软件包名为 **Fcitx 5** (`fcitx5`)、**Fcitx 5 - Chinese Addons** (`fcitx5-chinese-addons`) 和 **Fcitx 5 - Lua Support** (`fcitx5-module-lua`)。在 Ubuntu 26.04 中，中文附加组件依赖 `fcitx5-pinyin`，并将 Lua 模块列为推荐包而非硬性依赖；APT 通常会自动安装推荐包，但上面的命令明确列出 Lua 模块，避免关闭推荐包时漏装。可查看 Ubuntu 的 [`fcitx5-chinese-addons` 软件包信息](https://packages.ubuntu.com/resolute/fcitx5-chinese-addons)和 [`fcitx5-module-lua` 软件包信息](https://packages.ubuntu.com/resolute/fcitx5-module-lua)。
 
 注销并重新登录 Plasma。通过 Fcitx 5 配置工具添加 **Keyboard - English (US)** 和 **Pinyin**，并按需设置输入法快捷键。当前配置使用 APT 版 Fcitx 5，而非 Flatpak 版。
 
@@ -163,12 +165,35 @@ cp /usr/share/applications/chatgpt.desktop ~/.local/share/applications/chatgpt.d
 
 然后编辑 `~/.local/share/applications/chatgpt.desktop` 的 `Exec` 行，完全退出 ChatGPT 再从应用菜单启动。请用 `pgrep -af '/usr/lib/chatgpt/ChatGPT'` 检查主进程参数包含上述 Wayland 选项。ChatGPT 应用升级后可能需要重新确认参数名称和支持情况。
 
-## 7. 检查与故障定位
+## 7. 让 GitHub Desktop Flatpak 支持中文输入
+
+GitHub Desktop 的 Flathub 包 `io.github.shiftey.Desktop` 使用 Electron。为让 Fcitx 5 能在 Wayland 文本框中输入中文，需要在启动项中显式指定 Wayland 和 text-input-v3 IME 参数。此配置已在本机的 GitHub Desktop Flatpak 3.4.13-linux1 上验证。
+
+这类问题不一定代表 Fcitx 配置失效，也不一定能仅凭症状确定应用正在使用 Xwayland。当前 Flathub 清单允许 X11 回退和 Wayland，并把 Ozone 平台选择设为 `auto`；显式启动参数会强制原生 Wayland，并启用 Electron/Chromium 的 Wayland 输入法路径。[Flathub 清单](https://github.com/flathub/io.github.shiftey.Desktop/blob/master/io.github.shiftey.Desktop.yaml)
+
+将仓库提供的用户级启动项覆盖文件安装到 `~/.local/share/applications/`：
+
+```bash
+mkdir -p ~/.local/share/applications
+install -m 0644 \
+  configs/github-desktop/io.github.shiftey.Desktop.desktop \
+  ~/.local/share/applications/io.github.shiftey.Desktop.desktop
+```
+
+样例的 `Exec` 行保留了 Flatpak 的文件转发参数，并添加了与 ChatGPT 相同的 Electron/Chromium 参数：
+
+```ini
+--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3
+```
+
+完全退出 GitHub Desktop 后从应用菜单重新启动。若 Flatpak 是用户级安装，应用导出的原始启动项位于 `~/.local/share/flatpak/exports/share/applications/`；本仓库样例可直接用作用户级覆盖项。检查启动参数可运行 `pgrep -af 'github-desktop|start-github-desktop'`。Flatpak 或 Electron 更新后，应确认启动命令与 Wayland 参数仍受支持。
+
+## 8. 检查与故障定位
 
 1. 在 Kate 的文本框里点击，确认屏幕键盘出现。
 2. 切换 Fcitx 5 到 Pinyin，输入拼音并选词。
 3. 检查 Shift、Ctrl、Alt、Super 和方向键；如修饰键不工作，检查 helper 服务是否处于 `active (running)`。
-4. 在 ChatGPT 桌面应用文本框中重复输入测试；如果不工作，确认用户级 `.desktop` 覆盖生效，并且旧进程已完全退出。
+4. 在 ChatGPT 和 GitHub Desktop 文本框中重复输入测试；如果不工作，确认对应的用户级 `.desktop` 覆盖生效，并且旧进程已完全退出。
 5. 重新启动到 SDDM 检查 greeter 键盘；若仅用户桌面可用，先确认 `/usr/local` 系统级安装和 SDDM drop-in。
 6. 从托盘退出 OSK 后，检查 `busctl --user call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 CurrentUI`；它应返回 `classicui` 或 KDE 面板 UI，而不是空字符串。若为空，确认当前 Fcitx 加载了 `fcitx5oskmoderecovery` 并且 `FCITX_ADDON_DIRS` 包含两个目录。
 
@@ -179,4 +204,5 @@ cp /usr/share/applications/chatgpt.desktop ~/.local/share/applications/chatgpt.d
 - Plasma 自带键盘可以输入英文，但在此配置中不负责 Fcitx 拼音候选；KWin 选择 Fcitx 5 OSK KWin Launcher 后，由 `fcitx5-osk` 接入 Fcitx。
 - 曾尝试麒麟虚拟键盘，但在当前 Plasma 环境下体验不理想；本仓库记录的是 `fcitx5-osk` 路线。
 - ChatGPT 桌面应用原始启动项不带 Wayland IME 参数；用户级覆盖项解决了该应用中的 Fcitx 中文输入问题。
+- ChatGPT 和 GitHub Desktop 都通过 Electron 的原生 Wayland/text-input-v3 启动参数使用 Fcitx；GitHub Desktop 的 Flatpak 配置覆盖只安装在当前用户目录。
 - 公共仓库省略个人 OTP 和密码动作文件，见[快照与隐私说明](captured-configuration.md)。

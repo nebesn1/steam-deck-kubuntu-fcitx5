@@ -1,8 +1,9 @@
 # Captured configuration and privacy notes
 
 This snapshot was collected from the working Steam Deck LCD installation on
-2026-12-12. Paths in this repository are portable copies; replace them with
-the current user's home directory where a command requires an absolute path.
+2026-12-12. The GitHub Desktop Flatpak input-method override was verified on
+2026-12-13. Paths in this repository are portable copies; replace them with the
+current user's home directory where a command requires an absolute path.
 
 ## Machine and software snapshot
 
@@ -11,6 +12,7 @@ the current user's home directory where a command requires an absolute path.
 - OS: Kubuntu 26.04.1 LTS / Ubuntu 26.04 (`resolute`).
 - Plasma packages at capture: 6.6.7; `plasma-keyboard` 6.6.6.
 - Kernel at capture: `7.0.0-48-generic`.
+- GitHub Desktop Flatpak at IME verification: `3.4.13-linux1`.
 - Fcitx 5 is installed from APT, not Flatpak: `fcitx5` 5.1.19,
   `fcitx5-chinese-addons` 5.1.12, and `fcitx5-pinyin` 5.1.12.
 - `fcitx5-osk` is built from source and installed under both `/usr/local` (for
@@ -37,6 +39,9 @@ applying the patch to a different commit.
   actions.
 - `configs/chatgpt/chatgpt.desktop`: the app launch options that currently
   enable native Wayland text input for the ChatGPT Linux desktop app.
+- `configs/github-desktop/io.github.shiftey.Desktop.desktop`: the per-user
+  Flatpak launcher override that enables Fcitx 5 Wayland IME support in GitHub
+  Desktop.
 - `configs/sddm/90-fcitx5-osk.conf.example`: a portable form of the working
   SDDM drop-in. SDDM needs system-wide binaries under `/usr/local`.
 - `patches/fcitx5-osk-steam-deck.patch`: includes the source and build rules for
